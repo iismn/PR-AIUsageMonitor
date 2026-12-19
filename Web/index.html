@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src data:; connect-src 'none'">
+<title>TokenDot</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="scene">
+  <svg id="liquid" width="400" height="592" viewBox="0 0 400 592" aria-hidden="true">
+    <g fill="#000"><path id="body"/></g>
+  </svg>
+  <button id="dot" aria-label="Open TokenDot"><i></i></button>
+  <div id="rail"></div>
+  <div id="detail"></div>
+  <div id="marker" aria-hidden="true"></div>
+  <button id="collapse" class="corner" aria-label="Collapse">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10L8 5l5 5"/></svg>
+  </button>
+  <button id="gear" class="corner" aria-label="Settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9.48 3.3a2.55 2.55 0 0 1 5.04 0 2.56 2.56 0 0 0 3.73 2.15 2.55 2.55 0 0 1 2.52 4.36 2.56 2.56 0 0 0 0 4.38 2.55 2.55 0 0 1-2.52 4.36 2.56 2.56 0 0 0-3.73 2.15 2.55 2.55 0 0 1-5.04 0 2.56 2.56 0 0 0-3.73-2.15 2.55 2.55 0 0 1-2.52-4.36 2.56 2.56 0 0 0 0-4.38 2.55 2.55 0 0 1 2.52-4.36A2.56 2.56 0 0 0 9.48 3.3Z"/>
+      <circle cx="12" cy="12" r="3.6"/>
+    </svg>
+  </button>
+  <section id="sheet" aria-label="Settings">
+    <header><button id="sideTab">Widget</button><button id="costTab">Token costs</button><button id="quotaTab" hidden>Remaining</button>
+      <button id="close" aria-label="Close"><svg viewBox="0 0 16 16"><path d="M3 3L13 13M3 13L13 3" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg></button>
+    </header>
+    <div id="scroller"><div id="page"></div></div>
+    <button id="save">Save changes</button>
+  </section>
+</div>
+<script src="data.js"></script>
+<script src="limits.js"></script>
+<script src="widget.js"></script>
+</body></html>
