@@ -22,6 +22,12 @@
 !/Web/index.html
 /docs/*
 !/docs/notch.png
+!/docs/images/
+/docs/images/*
+!/docs/images/hero.gif
+!/docs/images/limits.png
+!/docs/images/costs.png
+!/docs/images/download-macbook.svg
 
 # Local build products, configuration and account data
 build/

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="56" viewBox="0 0 260 56" role="img" aria-labelledby="title">
+  <title id="title">MacBook용 TokenDot 다운로드</title>
+  <defs>
+    <linearGradient id="surface" x1="0" y1="0" x2="1" y2="0.75">
+      <stop stop-color="#e0dbff"/>
+      <stop offset="1" stop-color="#bbadfa"/>
+    </linearGradient>
+  </defs>
+  <rect x=".5" y=".5" width="259" height="55" rx="17" fill="url(#surface)" stroke="#a697e9"/>
+  <g fill="none" stroke="#251e46" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 34V21Q21 19 23 19H40Q42 19 42 21V34M18 34H45L43 36H20Z"/>
+    <path d="M29 20H34M228 18V31M223 26L228 31L233 26M221 34V37H235V34"/>
+  </g>
+  <text x="131" y="33.5" fill="#251e46" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle" font-size="15" font-weight="600">MacBook용 다운로드</text>
+</svg>
