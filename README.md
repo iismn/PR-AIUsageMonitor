@@ -10,11 +10,11 @@ Codex · Claude Code · Antigravity
 
 **맥북 노치에 포인터를 올려 남은 한도와 예상 비용을 확인하세요.**
 
-<a href="https://github.com/iismn/PR-AIUsageMonitor/releases/download/v1.0.9/TokenDot-MacBook.zip"><img src="docs/images/download-macbook.svg" alt="MacBook용 TokenDot 1.0.9 다운로드" width="260" height="56"></a>
+<a href="https://github.com/iismn/PR-AIUsageMonitor/releases/download/v1.0.10/TokenDot-MacBook.zip"><img src="docs/images/download-macbook.svg" alt="MacBook용 TokenDot 1.0.10 다운로드" width="260" height="56"></a>
 
-**1.0.9 · macOS 14 이상 · Apple Silicon / Intel · 한국어 / English**
+**1.0.10 · macOS 14 이상 · Apple Silicon / Intel · 한국어 / English**
 
-[릴리스 노트](https://github.com/iismn/PR-AIUsageMonitor/releases/tag/v1.0.9) · [시연 영상](https://github.com/iismn/PR-AIUsageMonitor/releases/download/v1.0.9/TokenDot-Demo.mp4) · [설치 방법](#설치) · [Issues](https://github.com/iismn/PR-AIUsageMonitor/issues)
+[릴리스 노트](https://github.com/iismn/PR-AIUsageMonitor/releases/tag/v1.0.10) · [시연 영상](https://github.com/iismn/PR-AIUsageMonitor/releases/download/v1.0.10/TokenDot-Demo.mp4) · [설치 방법](#설치) · [Issues](https://github.com/iismn/PR-AIUsageMonitor/issues)
 
 [노치 위젯](#노치-위젯) · [남은 한도와 토큰 비용](#남은-한도와-토큰-비용) · [서비스 연결](#서비스-연결)
 
@@ -66,7 +66,7 @@ Claude Code 연동은 확인 후 [상태 표시줄](https://code.claude.com/docs
 
 ## 설치
 
-1. [MacBook용 ZIP 파일](https://github.com/iismn/PR-AIUsageMonitor/releases/download/v1.0.9/TokenDot-MacBook.zip)을 내려받아 압축을 풉니다.
+1. [MacBook용 ZIP 파일](https://github.com/iismn/PR-AIUsageMonitor/releases/download/v1.0.10/TokenDot-MacBook.zip)을 내려받아 압축을 풉니다.
 2. `TokenDot.app`을 **응용 프로그램** 폴더로 옮겨 실행합니다.
 3. 자동으로 시작하려면 위젯을 우클릭하고 **로그인 시 열기**를 선택합니다.
 

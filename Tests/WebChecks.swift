@@ -420,15 +420,31 @@ struct CheckFailed: Error { let message:String }
                 try await check("""
                   (()=>{
                     const a=$('collapse').getBoundingClientRect(),b=$('gear').getBoundingClientRect();
-                    const body=$('body').getBoundingClientRect();
+                    const tl=$('topLeft').getBoundingClientRect(), tr=$('topRight').getBoundingClientRect();
+                    const bottom=$('base').getBoundingClientRect();
                     return a.right===107.5 && b.left===292.5 && a.top===0 && b.bottom===32 &&
-                        body.top===0 && body.bottom===116 && body.left===60 && body.right===340;
+                        tl.top===0 && tr.top===0 && tl.left===60 && tr.right===340 && bottom.bottom===116;
                   })()
                   ""","one silhouette from screen top, controls clear of camera")
                 try await snap("15-LiveRings")
                 try await js("$('collapse').click()")
                 try await wait(380)
                 try await check("mode==='dot' && +$('liquid').style.opacity===0 && $('gear').inert && $('dot').inert","collapse leaves only the physical camera")
+                try await js("compositorEnabled=true;openRail()")
+                try await wait(40)
+                try await check("$('surface').getAnimations().length===1 && $('r0').getAnimations().length===1","outline and icons use compositor keyframes")
+                try await js("fold()")
+                try await wait(55)
+                try await js("openRail();showDetail(2)")
+                try await wait(450)
+                try await check("""
+                    mode==='rail' && row===2 && v.extend===112 && layerAnimations.size===0 &&
+                    $('surface').getAnimations().length===0 && $('detail').style.opacity==='1' &&
+                    $('base').getBoundingClientRect().bottom===228
+                    ""","compositor releases its layers and settles after several reversals")
+                try await js("TokenDot.motion(true);fold()")
+                try await wait(45)
+                try await check("layerAnimations.size===0 && mode==='dot' && $('liquid').style.opacity==='0'","reduced motion settles without compositor animation")
                 guard island.jsErrors.isEmpty else {throw CheckFailed(message:island.jsErrors.joined(separator:" "))}
                 print("PASS hit zones and WebKit, no script errors")
                 exit(0)

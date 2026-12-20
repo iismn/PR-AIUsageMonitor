@@ -7,7 +7,8 @@ import AppKit
         let file=folder.appendingPathComponent("TokenDot-\(Int(Date().timeIntervalSince1970)).mp4")
         let writer=try AVAssetWriter(outputURL:file,fileType:.mp4)
         let width=800, height=1184
-        let input=AVAssetWriterInput(mediaType:.video,outputSettings:[AVVideoCodecKey:AVVideoCodecType.h264,AVVideoWidthKey:width,AVVideoHeightKey:height,AVVideoCompressionPropertiesKey:[AVVideoAverageBitRateKey:5_500_000]])
+        let fps:Int32=60
+        let input=AVAssetWriterInput(mediaType:.video,outputSettings:[AVVideoCodecKey:AVVideoCodecType.h264,AVVideoWidthKey:width,AVVideoHeightKey:height,AVVideoCompressionPropertiesKey:[AVVideoAverageBitRateKey:5_500_000,AVVideoExpectedSourceFrameRateKey:Int(fps)]])
         let output=AVAssetWriterInputPixelBufferAdaptor(assetWriterInput:input,sourcePixelBufferAttributes:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA,kCVPixelBufferWidthKey as String:width,kCVPixelBufferHeightKey as String:height])
         writer.add(input)
         guard writer.startWriting() else {throw CheckFailed(message:"start preview")}
@@ -21,11 +22,16 @@ import AppKit
             true
             """)
         let transitions=[13:"TokenDot.press(-1)",40:"TokenDot.press(0)",77:"TokenDot.press(1)",108:"TokenDot.press(2)",122:"TokenDot.beginPress(2,76)",133:"lift()",154:"TokenDot.endPress(-76)",185:"settings()",223:"$('costTab').click()",265:"fold()"]
-        for frame in 0..<294 {
-            let next=(135...153).contains(frame)
-                ? "TokenDot.movePress(76-152*smooth((\(frame)-134)/19))"
-                : transitions[frame] ?? ""
-            _=try await web.evaluateJavaScript("window.clock=\(Double(frame)*1000/30);step(clock);\(next);step(clock);true")
+        // The scripted actions are timed in thirtieths of a second. Sample
+        // between them to keep the motion continuous in the 60 fps demo.
+        for frame in 0..<588 {
+            let cue=Double(frame)/2
+            var action=frame.isMultiple(of:2) ? transitions[frame/2] ?? "" : ""
+            if cue>=135 && cue<154 {
+                action="TokenDot.movePress(76-152*smooth((\(cue)-134)/19))"
+            }
+            let time=CMTime(value:Int64(frame),timescale:fps)
+            _=try await web.evaluateJavaScript("window.clock=\(time.seconds*1000);step(clock);\(action);step(clock);true")
             let shot=try await web.takeSnapshot(configuration:nil)
             guard let pool=output.pixelBufferPool,let bitmap=shot.cgImage(forProposedRect:nil,context:nil,hints:nil) else{throw CheckFailed(message:"frame")}
             var buffer:CVPixelBuffer?
@@ -39,7 +45,7 @@ import AppKit
                 if writer.status == .failed {throw CheckFailed(message:"encoding")}
                 try await Task.sleep(for:.milliseconds(3))
             }
-            guard output.append(pixel,withPresentationTime:CMTime(value:Int64(frame),timescale:30)) else{throw CheckFailed(message:"append")}
+            guard output.append(pixel,withPresentationTime:time) else{throw CheckFailed(message:"append")}
         }
         input.markAsFinished()
         await writer.finishWriting()

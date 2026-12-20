@@ -11,7 +11,9 @@ button,input,select {font:inherit;color:inherit;border:0;border-radius:0;outline
 button {cursor:pointer;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 button:focus-visible,select:focus-visible,input:focus-visible {outline:1.5px solid #c7c9d1;outline-offset:1px}
 button:active {opacity:.73}
-#liquid {inset:0;pointer-events:none}
+#liquid {inset:0;pointer-events:none;opacity:0}
+#liquid>* {position:absolute;left:0;top:0;width:100px;height:100px;transform-origin:0 0;fill:var(--ink)}
+#surface,#base {background:var(--ink)}
 #dot {top:0;left:50%;margin-left:calc(var(--notch) / -2);width:var(--notch);height:7px;display:grid;place-items:center}
 #dot i {width:24px;height:2.5px;border-radius:2px;background:#88898e}
 #rail {top:var(--header);left:calc(50% - 1.5 * var(--slot));width:calc(3 * var(--slot));height:var(--rail-height);display:flex}

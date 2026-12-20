@@ -74,68 +74,147 @@ function dataChanged(){
   prepare();
   if(mode==='rail')renderRail();
 }
-function snap(key,amount){delete curves[key];v[key]=amount}
+let compositorEnabled=false, motionQueued=false, layerAnimations=new Map();
+const paintOnlyCurve=name=>name.startsWith('fill');
+function snap(key,amount){
+  delete curves[key];
+  v[key]=amount;
+  if(!paintOnlyCurve(key))queueMotion();
+}
 
+function valueAt(animation,now){
+  const t=clamp((now-animation.start)/animation.duration);
+  return t===1?animation.to:animation.from+(animation.to-animation.from)*animation.curve(t);
+}
 function animate(name,to,duration,delay=0,curve=ease) {
-  if(reduce){v[name]=to;delete curves[name]}
-  else if(v[name]!==to)curves[name]={from:v[name],to,start:performance.now()+delay,duration,curve};
-  else delete curves[name];
+  const now=performance.now(), current=curves[name];
+  if(!reduce && current?.to===to)return;
+  if(compositorEnabled && current)v[name]=valueAt(current,now);
+  if(reduce || v[name]===to){v[name]=to;delete curves[name]}
+  else curves[name]={from:v[name],to,start:now+delay,duration,curve};
+  if(!paintOnlyCurve(name))queueMotion();
   schedule();
 }
 function schedule(){if(!raf)raf=requestAnimationFrame(step)}
 function step(now){
   raf=0;
   for(const name in curves){
-    const a=curves[name],t=clamp((now-a.start)/a.duration);
-    v[name]=a.from+(a.to-a.from)*a.curve(t);
-    if(t>=1){v[name]=a.to;delete curves[name]}
+    const a=curves[name];
+    v[name]=valueAt(a,now);
+    if(now>=a.start+a.duration)delete curves[name];
   }
   draw();
   if(Object.keys(curves).length)schedule();
 }
-// The rail and its details unfold together from the lower edge of the notch.
-function cardFrame(){
-  return {a:v.height,d:Math.min(cardHeight,Math.max(0,v.extend))};
+function cardFrame(values=v){
+  return {a:values.height,d:Math.min(cardHeight,Math.max(0,values.extend))};
 }
-function outline({a,d}){
-  const h=headerHeight+a+d, l=200-v.width/2, r=400-l;
-  const f=Math.min(v.flare,l,h/2), b=Math.min(v.radius,h-f);
-  return 'M'+(l-f)+' 0 C'+(l-.44*f)+' 0 '+l+' '+(.44*f)+' '+l+' '+f+
-    ' V'+(h-b)+' C'+l+' '+(h-.44*b)+' '+(l+.44*b)+' '+h+' '+(l+b)+' '+h+
-    ' H'+(r-b)+' C'+(r-.44*b)+' '+h+' '+r+' '+(h-.44*b)+' '+r+' '+(h-b)+
-    ' V'+f+' C'+r+' '+(.44*f)+' '+(r+.44*f)+' 0 '+(r+f)+' 0 Z';
+
+function rectangle(x,y,w,h){
+  return {transform:'translate('+x+'px,'+y+'px) scale('+(w/100)+','+(h/100)+')'};
 }
+function motionStyles(values){
+  const frame=cardFrame(values);
+  const h=headerHeight+frame.a+frame.d;
+  const left=200-values.width/2, right=400-left;
+  const flare=Math.min(values.flare,left,h/2), radius=Math.min(values.radius,h-flare);
+  const growth=clamp(values.height/railHeight);
+  const progress=frame.d/cardHeight;
+  const reveal=smooth((progress-.48)/.42)*smooth((growth-.55)/.43)*values.details;
+  const corner={opacity:values.gear*smooth((growth-.52)/.46),transform:'scale('+(.8+values.gear*.2)+')'};
+  // The outline is six small, static layers. Changing their transforms
+  // keeps the curves sharp and avoids repainting an SVG path on each frame.
+  const styles={
+    liquid:{opacity:hasCamera?smooth(growth*9):1},
+    surface:rectangle(left,0,right-left,h-radius+.35),
+    base:rectangle(left+radius-.35,h-radius,right-left-2*radius+.7,radius),
+    topLeft:rectangle(left-flare,0,flare+.35,flare),
+    topRight:rectangle(right-.35,0,flare+.35,flare),
+    bottomLeft:rectangle(left,h-radius,radius,radius),
+    bottomRight:rectangle(right-radius,h-radius,radius,radius),
+    dot:{opacity:hasCamera?0:values.dot,transform:'scale('+(.65+values.dot*.35)+')'},
+    rail:{opacity:values.icon*smooth((growth-.45)/.52)},
+    collapse:corner,gear:corner,
+    detail:{opacity:reveal,transform:'translateY('+(frame.a-railHeight)+'px) scale('+progress+')'},
+    marker:{opacity:row<0?0:reveal,transform:'translateX('+((row<0?values.marker:values.marker+values['shift'+row])-14)+'px)'},
+    sheet:{opacity:values.settings,transform:'translateY('+((values.settings-1)*11)+'px) scale('+(.96+.04*values.settings)+')'}
+  };
+  for(const [pos,i] of prefs.order.entries()){
+    const q=smooth((values.icon-(pos===1?0:.09))/.91);
+    styles['r'+i]={opacity:q,transform:'translateX('+((1-q)*(1-pos)*34+values['shift'+i])+'px) scale('+(.55+.45*q)+')'};
+  }
+  return styles;
+}
+
+function queueMotion(){
+  if(!compositorEnabled || motionQueued)return;
+  motionQueued=true;
+  queueMicrotask(()=>{
+    motionQueued=false;
+    playMotion();
+  });
+}
+function playMotion(){
+  // Rebuild only after a new target, even during a rapid reversal.
+  // Use the same clock and curves as draw() for the underlying CSS values.
+  layerAnimations.forEach(animation=>animation.cancel());
+  layerAnimations=new Map();
+  if(reduce){draw();return}
+  const changed=Object.keys(curves).filter(name=>!paintOnlyCurve(name));
+  const start=performance.now();
+  const end=Math.max(start,...changed.map(name=>curves[name].start+curves[name].duration));
+  const duration=end-start;
+  if(duration<=0){draw();return}
+  const count=Math.ceil(duration/(1000/120));
+  const tracks={};
+  for(let i=0;i<=count;i++){
+    const offset=i/count, values={...v};
+    for(const name of changed)values[name]=valueAt(curves[name],start+offset*duration);
+    for(const [id,frame] of Object.entries(motionStyles(values))){
+      (tracks[id]??=[]).push({...frame,offset});
+    }
+  }
+  const batch=new Map();
+  for(const [id,frames] of Object.entries(tracks)){
+    if(held?.active && id==='r'+held.id)continue;
+    // Static elements keep their underlying styles. In particular the
+    // settings sheet should not gain a layer every time a ring moves.
+    const first=frames[0];
+    if(frames.every(frame=>frame.transform===first.transform && frame.opacity===first.opacity))continue;
+    const animation=$(id).animate(frames,{duration,fill:'both'});
+    animation.startTime=start;
+    batch.set(id,animation);
+  }
+  layerAnimations=batch;
+  if(batch.size)batch.values().next().value.onfinish=()=>{
+    if(layerAnimations!==batch)return;
+    // Commit the last frame before releasing compositor ownership.
+    for(const name of changed){
+      const a=curves[name];
+      if(a && a.start+a.duration<=end){v[name]=a.to;delete curves[name]}
+    }
+    layerAnimations=new Map();
+    draw();
+    batch.forEach(animation=>animation.cancel());
+  };
+}
+const lastMotionStyles={};
 function draw(){
-  const frame=cardFrame();
-  $('body').setAttribute('d',outline(frame));
-  const alpha=(id,value)=>{ $(id).style.opacity=clamp(value);$(id).style.visibility=value<=.002?'hidden':'visible' };
-  // On a notched screen closed means fully transparent, including the menu bar.
-  const growth=clamp(v.height/railHeight);
-  alpha('liquid',hasCamera?smooth(growth*9):1);
-  alpha('dot',hasCamera?0:v.dot);
-  $('dot').style.transform='scale('+(0.65+v.dot*.35)+')';
-  alpha('rail',v.icon*smooth((growth-.45)/.52));
+  for(const [id,style] of Object.entries(motionStyles(v))){
+    if(layerAnimations.has(id))continue;
+    const node=$(id);
+    const last=lastMotionStyles[id];
+    for(const [property,value] of Object.entries(style)){
+      if(value!==last?.[property])node.style[property]=value;
+    }
+    lastMotionStyles[id]=style;
+  }
   for(let i=0;i<3;i++){
-    const pos=prefs.order.indexOf(i),node=$('r'+i),q=smooth((v.icon-(pos===1?0:.09))/.91);
-    node.style.transform='translateX('+((1-q)*(1-pos)*34+v['shift'+i])+'px) scale('+(.55+.45*q)+')';
-    node.style.opacity=q;
-    const arc=$('arc'+i);
-    arc.setAttribute('stroke-dashoffset',String(126*(1-clamp(v['fill'+i]))));
+    const arc=$('arc'+i), offset=String(126*(1-clamp(v['fill'+i])));
+    if(arc.getAttribute('stroke-dashoffset')!==offset)arc.setAttribute('stroke-dashoffset',offset);
     arc.style.visibility=v['fill'+i]<.001?'hidden':'visible';
   }
-  for(const id of ['collapse','gear']){
-    alpha(id,v.gear*smooth((growth-.52)/.46));
-    $(id).style.transform='scale('+(.8+v.gear*.2)+')';
-  }
-  const progress=frame.d/cardHeight;
-  const reveal=smooth((progress-.48)/.42)*smooth((growth-.55)/.43)*v.details;
-  alpha('detail',reveal);
-  $('detail').style.transform='translateY('+(frame.a-railHeight)+'px) scale('+progress+')';
-  alpha('marker',row<0?0:reveal);
-  if(row>=0){
-    $('marker').style.transform='translateX('+(v.marker+v['shift'+row]-14)+'px)';
-    $('marker').style.backgroundColor=tones[row];
-  }
+  if(row>=0)$('marker').style.backgroundColor=tones[row];
   // Crossfade the previous card as the marker travels to the new service.
   const current=$('detail').firstElementChild, previous=current?.nextElementSibling;
   if(previous){
@@ -145,8 +224,6 @@ function draw(){
     current.style.opacity=smooth((t-.24)/.53);
     if(t>=.77)previous.remove();
   }
-  alpha('sheet',v.settings);
-  $('sheet').style.transform='translateY('+((v.settings-1)*11)+'px) scale('+(.96+.04*v.settings)+')';
 }
 function bridge(){
   for(const [id,on] of Object.entries({dot:mode==='dot'&&!hasCamera,collapse:mode==='rail',rail:mode==='rail',detail:mode==='rail'&&row>=0,gear:mode==='rail',sheet:mode==='settings'})){
@@ -216,6 +293,7 @@ function lift(){
   held.active=true;
   $('rail').classList.add('sorting');
   $('r'+held.id).classList.add('lifted');
+  snap('shift'+held.id,v['shift'+held.id]);
   movePress(held.x);
 }
 function movePress(x){
@@ -224,7 +302,7 @@ function movePress(x){
   g.x=x;
   if(!g.active)return;
   const center=Math.min(2*slot,Math.max(0,g.pos*slot+x-g.startX));
-  snap('shift'+g.id,center-g.pos*slot);
+  v['shift'+g.id]=center-g.pos*slot;
   const target=Math.round(center/slot);
   if(target!==g.target && Math.abs(center-g.target*slot)>=slot/2+4){
     g.target=target;
@@ -315,7 +393,7 @@ function fillDetail(moving=false){
 }
 function renderRail(enter=false){
   railValues.forEach((amount,i)=>{
-    if(enter)v['fill'+i]=0;
+    if(enter)snap('fill'+i,0);
     animate('fill'+i,amount,enter?210:135,enter?16+8*i:0);
   });
   fillDetail();
@@ -582,6 +660,7 @@ function start(cfg={}){
   layout.setProperty('--slot',slot+'px');
   layout.setProperty('--rail-height',railHeight+'px');
   layout.setProperty('--card-height',cardHeight+'px');
+  compositorEnabled=!inPreview && typeof Element.prototype.animate==='function';
   bind();mountOrder();prepare();notch(cfg.notch||{width:185,height:32});
   if(prefs.source===2)send('watch',{enabled:true});
 }
