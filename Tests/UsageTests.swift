@@ -47,6 +47,7 @@ import Foundation
   print("PASS append-only reads and replacement")
   try AGTest.run(home:root,now:now)
   if CommandLine.arguments.contains("--check-local") {
+    print("Claude Code quotas",Quota.fetchClaude().map{[$0.hours,Int($0.left.rounded())]})
     let q=Quota.fetchAGY()
     print("Antigravity quotas",q.map{[$0.group,$0.hours,Int($0.left.rounded())]})
     let reader = UsageReader()

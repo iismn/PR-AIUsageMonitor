@@ -55,6 +55,8 @@ final class IslandPanel: NSPanel {
     var checking = false
     var asked = false
     var checked = Date.distantPast
+    var askingClaude = false
+    var claudeChecked = Date.distantPast
     var lastScan = Date.distantPast
     private var poll: Timer?
     private var targetScreen: NSScreen {
@@ -374,7 +376,7 @@ final class IslandPanel: NSPanel {
         case "menu": if !testing { menu() }
 
         case "watch": if !testing {watch(data["enabled"] as? Bool ?? false)}
-        case "refresh": if !testing && watching {refresh();checkAGY(force:true)}
+        case "refresh": if !testing && watching {refresh();checkAGY(force:true);checkClaude(force:true)}
         case "error": if testing {jsErrors.append((data["error"] as? String ?? "Error")+" @ "+String(describing:data["line"]))}
         default:break
         }
@@ -398,6 +400,7 @@ final class IslandPanel: NSPanel {
     func refresh(){
         guard !collecting,watching else {return}
         checkAGY()
+        checkClaude()
         collecting = true
         lastScan=Date()
         let source = reader
@@ -416,8 +419,27 @@ final class IslandPanel: NSPanel {
             }
         }
     }
+    func checkClaude(force:Bool=false){
+        // Each run costs a few CPU seconds. Ask about once a minute while the
+        // widget is open, and every five minutes while it is folded.
+        let pause:TimeInterval = mode == "dot" ? 290:50
+        guard !askingClaude,watching,force || -claudeChecked.timeIntervalSinceNow>pause else {return}
+        askingClaude=true
+        DispatchQueue.global(qos:.utility).async { [weak self] in
+            let limits=Quota.fetchClaude()
+            if !limits.isEmpty {try? Quota.storeClaude(limits)}
+            DispatchQueue.main.async { [weak self] in
+                guard let self else{return}
+                self.askingClaude=false
+                self.claudeChecked=Date()
+                if !limits.isEmpty {self.refresh()}
+            }
+        }
+    }
     func checkAGY(force:Bool=false){
-        guard !checking,watching,force || -checked.timeIntervalSinceNow>90 else {return}
+        // `checked` is set when the fetch ends and scans come every ~30 s, so a
+        // 50 s threshold lands the next fetch on the scan about 60 s later.
+        guard !checking,watching,force || -checked.timeIntervalSinceNow>50 else {return}
         checking=true
         DispatchQueue.global(qos:.utility).async { [weak self] in
             let limits=Quota.fetchAGY()

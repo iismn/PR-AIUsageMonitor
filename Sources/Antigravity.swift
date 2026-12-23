@@ -27,9 +27,16 @@ enum Antigravity {
         }
     }
     static func events(url:URL) throws -> [Event] {
+        // Antigravity removes the -wal file on a clean exit, and the system SQLite
+        // cannot open such a database read-only. Nothing is pending in that state,
+        // so read the main file as immutable instead of creating files next to it.
+        let wal=url.path+"-wal"
+        let idle = !FileManager.default.fileExists(atPath:wal)
+        let target=idle ? url.absoluteURL.absoluteString+"?immutable=1":url.path
+        let flags=SQLITE_OPEN_READONLY|SQLITE_OPEN_NOFOLLOW|(idle ? SQLITE_OPEN_URI:0)
         var handle:OpaquePointer?
         defer {if let h=handle {sqlite3_close(h)}}
-        guard sqlite3_open_v2(url.path,&handle,SQLITE_OPEN_READONLY|SQLITE_OPEN_NOFOLLOW,nil)==SQLITE_OK, let db=handle else {throw Failure.unreadable}
+        guard sqlite3_open_v2(target,&handle,flags,nil)==SQLITE_OK, let db=handle else {throw Failure.unreadable}
         sqlite3_busy_timeout(db,180)
         sqlite3_exec(db,"PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN",nil,nil,nil)
         defer {sqlite3_exec(db,"ROLLBACK",nil,nil,nil)}
@@ -63,6 +70,8 @@ enum Antigravity {
             let model=chat.string(19) ?? "Antigravity"
             events.append(Event(date:when,model:model,count:count,response:usage.string(11)))
         }
+        // An immutable read ignores writers. Retry on the next scan if one appeared.
+        if idle && FileManager.default.fileExists(atPath:wal) {throw Failure.interrupted}
         if events.isEmpty && hasUsage { throw Failure.schema }
         return events
     }

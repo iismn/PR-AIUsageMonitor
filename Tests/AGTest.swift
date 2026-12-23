@@ -1,6 +1,27 @@
 import Foundation
 import SQLite3
 enum AGTest {
+    static func claudeUsage() throws {
+        let iso=ISO8601DateFormatter()
+        func read(_ lines:[String],_ now:String,error:Bool=false) throws -> [Quota] {
+            let body:[String:Any]=["is_error":error,"result":(["You are using your subscription",""]+lines).joined(separator:"\n")]
+            return Quota.fromClaude(try JSONSerialization.data(withJSONObject:body),at:iso.date(from:now)!)
+        }
+        func at(_ s:String)->Double {iso.date(from:s)!.timeIntervalSince1970}
+        let lines=["Current session: 18% used · resets Dec 23 at 1:30pm (Asia/Seoul)","Current week (all models): 4% used · resets Dec 29 at 7pm (Asia/Seoul)","Current week (Fable): 60% used · resets Dec 29 at 7pm (Asia/Seoul)"]
+        let q=try read(lines,"2026-12-23T00:34:00Z")
+        precondition(q.map{$0.hours}==[5,168] && q.map{$0.left}==[82,96] && q.allSatisfy{$0.group==1})
+        precondition(q.map{$0.reset}==[at("2026-12-23T04:30:00Z"),at("2026-12-29T10:00:00Z")])
+        let year=try read(["Current week (all models): 9% used · resets Jan 2, 2027 at 12am (UTC)"],"2026-12-30T00:00:00Z")
+        precondition(year.map{$0.reset}==[at("2027-01-02T00:00:00Z")])
+        let short=try read(["Current session: 9% used · resets 1:05am (UTC)"],"2026-12-30T23:00:00Z")
+        precondition(short.map{$0.reset}==[at("2026-12-31T01:05:00Z")])
+        // Expired windows, windows without a reset time, errors and other text give nothing.
+        let expired=try read(lines,"2027-01-01T00:00:00Z")
+        let vague=try read(["Current session: 0% used","Current session: 5% used · resets soon (UTC)"],"2026-12-23T00:00:00Z")
+        let failed=try read(lines,"2026-12-23T00:34:00Z",error:true)
+        precondition(expired.isEmpty && vague.isEmpty && failed.isEmpty && Quota.fromClaude(Data("x".utf8)).isEmpty)
+    }
     static func run(home:URL,now:Date) throws {
         func varint(_ v:Int)->[UInt8] {
             var n=v, a=[UInt8]()
@@ -33,6 +54,19 @@ enum AGTest {
         precondition(ok==SQLITE_OK)
         let rows=UsageReader(home:home).collect(now:now).rows.filter{$0.source==2}
         precondition(rows.count==1 && rows[0].input==123 && rows[0].cached==456 && rows[0].output==34 && rows[0].model=="demo-model")
+        // A WAL database that was closed cleanly has no -wal file left.
+        let closed=dir.appendingPathComponent("closed #1.db")
+        var other:OpaquePointer?
+        precondition(sqlite3_open(closed.path,&other)==SQLITE_OK)
+        var keep:Int32=0
+        sqlite3_file_control(other,nil,SQLITE_FCNTL_PERSIST_WAL,&keep)
+        let second=b(1,b(4,n(2,7)+n(3,2)+s(11,"other"))+s(19,"closed-model")+tag)
+        precondition(sqlite3_exec(other,"PRAGMA journal_mode=WAL;"+sql.replacingOccurrences(of:hex(gen),with:hex(second)),nil,nil,nil)==SQLITE_OK)
+        precondition(sqlite3_close(other)==SQLITE_OK && !FileManager.default.fileExists(atPath:closed.path+"-wal"))
+        let both=UsageReader(home:home).collect(now:now)
+        precondition(both.failed==0 && both.rows.contains{$0.model=="closed-model" && $0.input==7 && $0.output==2})
+        precondition(!FileManager.default.fileExists(atPath:closed.path+"-wal"))
+        try claudeUsage()
         let end=now.timeIntervalSince1970+3600
         let line=Data(#"{"rate_limits":{"five_hour":{"used_percentage":11,"resets_at":\#(end)},"seven_day":{"used_percentage":85,"resets_at":\#(end)}},"model":{"id":"do-not-save"}}"#.utf8)
         _=try Quota.saveClaude(line,home:home)
@@ -66,6 +100,7 @@ enum AGTest {
         precondition(recent.load(now:now.addingTimeInterval(301)).isEmpty)
         print("PASS cached totals and limits, no identifiers, expiration")
         print("PASS USD/KRW, Claude link/unlink, protect existing settings")
+        print("PASS closed Antigravity database, Claude Code /usage limits")
         print("PASS Antigravity SQLite, malformed input, response dedup, Claude Code status line privacy")
     }
 }

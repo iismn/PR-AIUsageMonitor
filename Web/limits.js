@@ -57,7 +57,7 @@ function quotaGrid(){
     if(q.some(Boolean)){
       panel+='<div class="qdata">'+q.map((e,j)=>'<div><div class="qnum"><span>'+(j===0?tr('Weekly','주간'):tr('5 hours','5시간'))+'</span><b '+(e&&e.left<10?'class="low"':'')+'>'+escapeHTML(e?percentLeft(e.left):'—')+'</b></div><div class="bar"><i style="width:'+(e?e.left:0)+'%;background:'+(e&&e.left<10?'#ff6477':tones[Math.min(2,g)])+'"></i></div><small>'+(e?resetTime(e)+tr(' to reset',' 후 초기화'):tr('No data','기록 없음'))+'</small></div>').join('')+'</div>';
     }else{
-      const messages=[tr('Waiting for a Codex limit update.','Codex 한도 기록을 기다리는 중입니다.'),tr('No data. Connect the Claude Code status line.','기록 없음 · Claude Code 상태 표시줄 연동 필요'),agyPending?tr('Refreshing…','확인 중…'):tr('Open Antigravity and check agy usage.','Antigravity 로그인과 agy usage를 확인하세요.')];
+      const messages=[tr('Waiting for a Codex limit update.','Codex 한도 기록을 기다리는 중입니다.'),tr('No data. Check that the Claude Code CLI is installed and signed in.','Claude Code CLI 설치와 로그인을 확인하세요.'),agyPending?tr('Refreshing…','확인 중…'):tr('Open Antigravity and check agy usage.','Antigravity 로그인과 agy usage를 확인하세요.')];
       panel+='<p class="notes">'+messages[Math.min(g,2)]+'</p>';
     }
     return panel+'</div>';

@@ -55,36 +55,89 @@ struct Quota: Codable {
         }
         return out
     }
+    // `claude -p /usage` is a local command: no model call, no tokens. Its reply is
+    // text such as "Current session: 18% used · resets Dec 23 at 1:30pm (Asia/Seoul)".
+    static func fromClaude(_ data:Data,at now:Date=Date())->[Quota] {
+        guard let reply=try? JSONSerialization.jsonObject(with:data) as? [String:Any],reply["is_error"] as? Bool != true,
+              let text=reply["result"] as? String,
+              let line=try? NSRegularExpression(pattern:#"^Current (session|week \(all models\)): ([0-9]{1,3})% used · resets (.{2,40}) \(([A-Za-z0-9_+/-]+)\)$"#,options:.anchorsMatchLines) else{return []}
+        var out=[Quota]()
+        for match in line.matches(in:text,range:NSRange(text.startIndex...,in:text)) {
+            let part=(1...4).map {Range(match.range(at:$0),in:text).map {String(text[$0])} ?? ""}
+            let hours=part[0]=="session" ? 5:168
+            guard !out.contains(where:{$0.hours==hours}),let used=Double(part[1]),(0...100).contains(used),
+                  let zone=TimeZone(identifier:part[3]),let reset=resetDate(part[2],zone:zone,now:now),
+                  reset>now,reset<now.addingTimeInterval(8*86400) else {continue}
+            out.append(Quota(group:1,hours:hours,left:100-used,reset:reset.timeIntervalSince1970,seen:now.timeIntervalSince1970))
+        }
+        return out
+    }
+    private static func resetDate(_ text:String,zone:TimeZone,now:Date)->Date? {
+        let value=text.replacingOccurrences(of:" at ",with:", ")
+        let reader=DateFormatter()
+        reader.locale=Locale(identifier:"en_US_POSIX")
+        reader.timeZone=zone
+        reader.isLenient=false
+        reader.amSymbol="am";reader.pmSymbol="pm"
+        // The CLI omits the current year and zero minutes, and older versions omit today's date.
+        var calendar=Calendar(identifier:.gregorian)
+        calendar.timeZone=zone
+        reader.defaultDate=calendar.startOfDay(for:now)
+        for day in ["MMM d, yyyy, ","MMM d, ",""] {
+            for time in ["h:mma","ha"] {
+                reader.dateFormat=day+time
+                guard let date=reader.date(from:value) else {continue}
+                return day.isEmpty && date<=now ? date.addingTimeInterval(86400):date
+            }
+        }
+        return nil
+    }
+    static func fetchClaude(home:URL=FileManager.default.homeDirectoryForCurrentUser)->[Quota] {
+        // Skip hooks, plugins and MCP servers, and leave no session behind.
+        // The CLI uses its own sign-in. TokenDot never reads the credentials.
+        let folder=claudeURL(home:home).deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        guard let data=output(of:["/.local/bin/claude","/.claude/local/claude"].map {home.path+$0}+["/opt/homebrew/bin/claude","/usr/local/bin/claude"],
+                              ["-p","/usage","--output-format","json","--no-session-persistence","--safe-mode","--strict-mcp-config","--tools",""],in:folder) else{return []}
+        return fromClaude(data)
+    }
     static func fetchAGY()->[Quota] {
-        let home=FileManager.default.homeDirectoryForCurrentUser.path
-        let paths=[home+"/.gemini/bin/agy",home+"/.local/bin/agy","/opt/homebrew/bin/agy","/usr/local/bin/agy"]
-        guard let path=paths.first(where:FileManager.default.isExecutableFile(atPath:)) else{return []}
+        let home=FileManager.default.homeDirectoryForCurrentUser
+        guard let data=output(of:["/.gemini/bin/agy","/.local/bin/agy"].map {home.path+$0}+["/opt/homebrew/bin/agy","/usr/local/bin/agy"],
+                              ["usage","--json"],in:home) else{return []}
+        return fromAGY(data)
+    }
+    private static func output(of paths:[String],_ arguments:[String],in folder:URL)->Data? {
+        guard let path=paths.first(where:FileManager.default.isExecutableFile(atPath:)) else{return nil}
         let task=Process(), pipe=Pipe()
         task.executableURL=URL(fileURLWithPath:path)
-        task.currentDirectoryURL=FileManager.default.homeDirectoryForCurrentUser
-        task.arguments=["usage","--json"]
+        task.currentDirectoryURL=folder
+        task.arguments=arguments
         task.standardInput=FileHandle.nullDevice
         task.standardOutput=pipe
         task.standardError=FileHandle.nullDevice
         let done=DispatchSemaphore(value:0)
         task.terminationHandler={_ in done.signal()}
-        do{try task.run()}catch{return []}
-        guard done.wait(timeout:.now()+18) == .success else {task.terminate();return []}
-        guard task.terminationStatus==0,let data=try? pipe.fileHandleForReading.read(upToCount:65536) else{return []}
-        return fromAGY(data)
+        do{try task.run()}catch{return nil}
+        guard done.wait(timeout:.now()+18) == .success else {task.terminate();return nil}
+        guard task.terminationStatus==0 else{return nil}
+        return try? pipe.fileHandleForReading.read(upToCount:65536)
     }
-    // Optional Claude Code status line input. Persist only the two public counters.
+    // Claude Code limits from /usage or the optional status line. Persist only the two public counters.
     static func claudeURL(home:URL) -> URL {
         home.appendingPathComponent("Library/Application Support/TokenDot/claude-usage.json")
+    }
+    static func storeClaude(_ values:[Quota],home:URL=FileManager.default.homeDirectoryForCurrentUser) throws {
+        let path=claudeURL(home:home)
+        try FileManager.default.createDirectory(at:path.deletingLastPathComponent(),withIntermediateDirectories:true)
+        try JSONEncoder().encode(values).write(to:path,options:.atomic)
     }
     static func saveClaude(_ data:Data,home:URL) throws -> String {
         guard let root=try JSONSerialization.jsonObject(with:data) as? [String:Any],
               let windows=root["rate_limits"] as? [String:Any] else{return ""}
         let values=parseLimits(windows,source:1,at:Date())
         guard !values.isEmpty else{return ""}
-        let path=claudeURL(home:home)
-        try FileManager.default.createDirectory(at:path.deletingLastPathComponent(),withIntermediateDirectories:true)
-        try JSONEncoder().encode(values).write(to:path,options:.atomic)
+        try storeClaude(values,home:home)
         return values.map {"\($0.hours == 5 ? "5h":"7d") \(Int($0.left.rounded()))%"}.joined(separator:" · ")
     }
 }

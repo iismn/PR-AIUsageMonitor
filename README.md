@@ -28,7 +28,7 @@ Usage limits and estimated costs for Codex, Claude Code, and Antigravity at your
 
 TokenDot reads local usage records. The widget shows weekly and five-hour limits when available. Cost estimates use your configured token prices and appear in USD and KRW.
 
-- **Claude Code** · Right-click the widget and choose **Connect Claude Code** to enable quota reporting.
+- **Claude Code** · Install the Claude Code CLI and sign in to show account limits. **Connect Claude Code** in the right-click menu is optional and also updates them from the terminal status line.
 - **Antigravity** · Sign in to the Antigravity CLI to show account limits.
 
 ---
